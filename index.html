@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ระบบสมัครแฟนอัตโนมัติ 💖</title>
+  <!-- โหลดฟอนต์ Mali และ Kanit จาก Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Mali:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- โหลด Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-light: #f6f4f7;
+      --pink-main: #ff5c8a;
+      --pink-soft: #ffccd5;
+      --text-main: #3f3d56;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Mali', 'Kanit', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: var(--bg-light);
+      color: var(--text-main);
+      transition: background 0.8s ease, color 0.5s ease;
+      touch-action: manipulation;
+    }
+
+    /* พื้นหลังโหมดสแกน (กาแล็กซีเข้ม) */
+    body.scanning-theme {
+      background: radial-gradient(circle at center, #2d3270 0%, #1d204a 55%, #121433 100%);
+      color: #ffffff;
+    }
+
+    /* คลาสจัดการการเปลี่ยนหน้า */
+    .screen {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(16px) scale(0.98);
+      transition: opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1), transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 10;
+    }
+
+    .screen.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+      z-index: 20;
+    }
+
+    /* ปุ่มและจุดกดทั้งหมด */
+    button, [role="button"], .interactive-target {
+      pointer-events: auto;
+      position: relative;
+      z-index: 30;
+    }
+
+    button {
+      touch-action: manipulation;
+    }
+
+    /* บังคับให้ลูก SVG / span ข้างในปุ่มไม่ขวางการคลิก */
+    button > *, .interactive-target > * {
+      pointer-events: none;
+    }
+
+    /* แอนิเมชันลอยเบาๆ ของแมว */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    .animate-float {
+      animation: floatSoft 3s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    /* แอนิเมชันลูกศรชี้ลง */
+    @keyframes bounceDown {
+      0%, 100% { transform: translateY(0); opacity: 0.7; }
+      50% { transform: translateY(7px); opacity: 1; }
+    }
+    .animate-bounce-down {
+      animation: bounceDown 1.6s ease-in-out infinite;
+      pointer-events: none;
+    }
+
+    /* วงกลมสแกนหน้าแรก */
+    .scan-ring-dashed {
+      position: relative;
+      width: 190px;
+      height: 190px;
+      border-radius: 50%;
+      border: 4px dotted #e57373;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.75);
+      box-shadow: 0 12px 35px rgba(255, 92, 138, 0.14);
+      cursor: pointer;
+      touch-action: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .scan-ring-dashed:active, .scan-ring-dashed.pressing {
+      transform: scale(0.94);
+      box-shadow: 0 6px 20px rgba(255, 92, 138, 0.25);
+    }
+
+    /* วงแหวนความคืบหน้าหน้าแรก */
+    .scan-ring-progress {
+      position: absolute;
+      inset: -10px;
+      width: calc(100% + 20px);
+      height: calc(100% + 20px);
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    /* วงแหวน Ripple หน้าสแกน */
+    @keyframes rippleExpand {
+      0% { transform: scale(0.8); opacity: 0.85; border-color: rgba(114, 239, 221, 0.7); }
+      100% { transform: scale(2.8); opacity: 0; border-color: rgba(255, 92, 138, 0.2); }
+    }
+    .ripple-circle {
+      position: absolute;
+      width: 170px;
+      height: 170px;
+      border-radius: 50%;
+      border: 2px solid rgba(114, 239, 221, 0.5);
+      animation: rippleExpand 2.6s linear infinite;
+      pointer-events: none;
+    }
+    .ripple-circle:nth-child(2) { animation-delay: 0.85s; }
+    .ripple-circle:nth-child(3) { animation-delay: 1.7s; }
+
+    /* เส้นสแกนนิออน */
+    .glow-fingerprint {
+      filter: drop-shadow(0 0 14px rgba(72, 245, 210, 0.8));
+      pointer-events: none;
+    }
+
+    /* ตราประทับอนุมัติ */
+    @keyframes stampDrop {
+      0% { transform: scale(2.8) rotate(-28deg); opacity: 0; }
+      70% { transform: scale(0.92) rotate(-14deg); opacity: 1; }
+      100% { transform: scale(1) rotate(-12deg); opacity: 1; }
+    }
+    .stamp-badge {
+      position: absolute;
+      right: -14px;
+      bottom: -14px;
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      border: 3px solid #e65c7b;
+      color: #e65c7b;
+      background: rgba(255, 245, 247, 0.94);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      box-shadow: 0 4px 12px rgba(230, 92, 123, 0.2);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+    }
+    .stamp-badge.show {
+      animation: stampDrop 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* ซองจดหมาย/กล่องปิดผนึก (หน้า 4) */
+    .envelope-container {
+      position: relative;
+      width: 260px;
+      height: 170px;
+      background: #2f3246;
+      border-radius: 14px;
+      box-shadow: 0 18px 36px rgba(31, 34, 51, 0.25);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    .envelope-paper {
+      position: absolute;
+      width: 210px;
+      height: 120px;
+      background: linear-gradient(135deg, #ffffff 0%, #fff0f4 100%);
+      border-radius: 10px;
+      border: 2px solid #ffc2d1;
+      top: -115px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      color: #555;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+      transition: top 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 2;
+      pointer-events: none;
+    }
+    .envelope-paper.inside {
+      top: 28px;
+    }
+    .envelope-pocket {
+      position: absolute;
+      inset: 0;
+      background: #3b3e54;
+      border-radius: 14px;
+      z-index: 3;
+      border-top: 2px solid #525673;
+      margin-top: 24px;
+      pointer-events: none;
+    }
+    .envelope-flap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 46px;
+      background: #26293b;
+      border-radius: 14px 14px 6px 6px;
+      z-index: 4;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      transform-origin: top center;
+      transform: rotateX(55deg);
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+    }
+    .envelope-flap.closed {
+      transform: rotateX(0deg);
+    }
+
+    /* ริบบิ้นคาดปิดซอง */
+    .ribbon-vertical {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 24px;
+      transform: translateX(-50%) scaleY(0);
+      transform-origin: top;
+      background: linear-gradient(180deg, #ff6b8b 0%, #ff477e 100%);
+      z-index: 5;
+      transition: transform 0.6s ease;
+      pointer-events: none;
+    }
+    .ribbon-vertical.sealed {
+      transform: translateX(-50%) scaleY(1);
+    }
+    .ribbon-horizontal {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 50%;
+      height: 22px;
+      transform: translateY(-50%) scaleX(0);
+      transform-origin: center;
+      background: linear-gradient(90deg, #ff6b8b 0%, #ff477e 100%);
+      z-index: 5;
+      transition: transform 0.6s ease 0.15s;
+      pointer-events: none;
+    }
+    .ribbon-horizontal.sealed {
+      transform: translateY(-50%) scaleX(1);
+    }
+
+    /* ตราประทับอัตโนมัติ (หน้า 4) */
+    .seal-badge-auto {
+      position: relative;
+      z-index: 6;
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, #ff85a1, #e63964);
+      border: 3px solid rgba(255,255,255,0.85);
+      box-shadow: 0 6px 22px rgba(255, 71, 126, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 1.8rem;
+      opacity: 0;
+      transform: scale(2.2);
+      transition: transform 0.45s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.35s ease;
+      pointer-events: none;
+    }
+    .seal-badge-auto.stamped {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* หัวใจฟุ้ง / ลอย (ห้ามบังการคลิกเด็ดขาด) */
+    @keyframes floatUpParticle {
+      0% { transform: translate(0, 0) scale(0.6) rotate(0deg); opacity: 1; }
+      100% { transform: translate(var(--dx), var(--dy)) scale(1.2) rotate(var(--rot)); opacity: 0; }
+    }
+    .particle-heart {
+      position: fixed;
+      pointer-events: none !important;
+      z-index: 90;
+      animation: floatUpParticle 1.2s ease-out forwards;
+    }
+
+    /* Confetti ตกลงมา (ห้ามบังการคลิกเด็ดขาด) */
+    @keyframes confettiFall {
+      0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(110vh) rotate(720deg); opacity: 0.9; }
+    }
+    .confetti-piece {
+      position: fixed;
+      top: -20px;
+      pointer-events: none !important;
+      z-index: 5;
+      animation: confettiFall linear forwards;
+    }
+
+    /* ดาววิบวับในโหมดกาแล็กซี */
+    .star-dot {
+      position: absolute;
+      background: white;
+      border-radius: 50%;
+      opacity: 0.5;
+      animation: floatSoft 4s ease-in-out infinite;
+      pointer-events: none !important;
+    }
+
+    /* เอฟเฟกต์เรืองแสงและเด้งเบาๆ ของปุ่ม "เป็น 🤍" */
+    @keyframes yesBtnPulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 10px 28px rgba(255, 92, 138, 0.45), 0 0 0 0 rgba(255, 92, 138, 0.35);
+      }
+      50% {
+        transform: scale(1.06);
+        box-shadow: 0 14px 36px rgba(255, 92, 138, 0.65), 0 0 0 16px rgba(255, 92, 138, 0);
+      }
+    }
+    .btn-yes-glow {
+      animation: yesBtnPulse 2s ease-in-out infinite;
+    }
+    .btn-yes-glow:active {
+      animation: none;
+      transform: scale(0.95);
+    }
+
+    /* ========================================================= */
+    /* แอนิเมชันกล่องของขวัญสุดหรู (ขั้นตอนที่ 6)                */
+    /* ========================================================= */
+    .luxury-box-scene {
+      position: relative;
+      width: 240px;
+      height: 170px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      margin-top: 4px;
+      pointer-events: none;
+    }
+    .luxury-box-back {
+      position: absolute;
+      bottom: 0;
+      width: 200px;
+      height: 112px;
+      background: linear-gradient(180deg, #1b1b26 0%, #2d2438 100%);
+      border-radius: 10px 10px 14px 14px;
+      border: 1.5px solid rgba(255, 194, 212, 0.3);
+      z-index: 1;
+    }
+    .luxury-card {
+      position: absolute;
+      bottom: 120px;
+      width: 162px;
+      padding: 12px 10px;
+      background: linear-gradient(135deg, #fffafd 0%, #ffe6ee 100%);
+      border: 2px solid #f7c6a3;
+      border-radius: 12px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+      text-align: center;
+      z-index: 2;
+      opacity: 0;
+      transform: translateY(-28px) scale(0.92);
+      transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+    .luxury-card.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .luxury-card.inside {
+      opacity: 0;
+      transform: translateY(105px) scale(0.75);
+      transition: transform 0.95s cubic-bezier(0.55, 0.08, 0.68, 0.53), opacity 0.4s ease 0.55s;
+    }
+    .luxury-box-front {
+      position: relative;
+      width: 200px;
+      height: 104px;
+      background: linear-gradient(145deg, #272736 0%, #1c1b27 55%, #302032 100%);
+      border-radius: 8px 8px 16px 16px;
+      border: 1.5px solid rgba(247, 198, 163, 0.45);
+      box-shadow: 0 20px 42px rgba(28, 22, 40, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      z-index: 4;
+      overflow: hidden;
+    }
+    .luxury-ribbon-v {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 24px;
+      transform: translateX(-50%) scaleY(0);
+      transform-origin: top;
+      background: linear-gradient(90deg, #ff6b98 0%, #ffc2d1 50%, #e5a982 100%);
+      box-shadow: 0 0 12px rgba(255, 107, 152, 0.45);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 5;
+    }
+    .luxury-ribbon-v.show {
+      transform: translateX(-50%) scaleY(1);
+    }
+    .luxury-ribbon-h {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 52%;
+      height: 18px;
+      transform: translateY(-50%) scaleX(0);
+      transform-origin: center;
+      background: linear-gradient(180deg, #ff6b98 0%, #ffc2d1 50%, #e5a982 100%);
+      box-shadow: 0 0 10px rgba(255, 107, 152, 0.35);
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 5;
+    }
+    .luxury-ribbon-h.show {
+      transform: translateY(-50%) scaleX(1);
+    }
+    .luxury-box-lid {
+      position: absolute;
+      bottom: 100px;
+      width: 218px;
+      height: 36px;
+      background: linear-gradient(145deg, #323145 0%, #212030 60%, #3d243b 100%);
+      border-radius: 10px 10px 6px 6px;
+      border: 1.5px solid rgba(247, 198, 163, 0.6);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25);
+      z-index: 6;
+      opacity: 0;
+      transform: translateY(-64px) rotate(-8deg);
+      transition: transform 0.7s cubic-bezier(0.34, 1.4, 0.64, 1), opacity 0.35s ease;
+    }
+    .luxury-box-lid.closed {
+      opacity: 1;
+      transform: translateY(0) rotate(0deg);
+    }
+    .luxury-lid-ribbon {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 26px;
+      transform: translateX(-50%);
+      background: linear-gradient(90deg, #ff6b98 0%, #ffc2d1 50%, #e5a982 100%);
+    }
+    .luxury-bow {
+      position: absolute;
+      bottom: 129px;
+      left: 50%;
+      transform: translateX(-50%) scale(0);
+      z-index: 7;
+      transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.35);
+      filter: drop-shadow(0 6px 10px rgba(255, 92, 138, 0.45));
+    }
+    .luxury-bow.show {
+      transform: translateX(-50%) scale(1);
+    }
+    @keyframes sparklePop {
+      0%, 100% { transform: scale(0) rotate(0deg); opacity: 0; }
+      50% { transform: scale(1.25) rotate(20deg); opacity: 1; }
+    }
+    .box-sparkle {
+      position: absolute;
+      font-size: 1.25rem;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .box-sparkle.active {
+      animation: sparklePop 1.8s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full relative">
+
+  <!-- ปุ่มเปิด/ปิดเสียงมุมขวาบน -->
+  <button id="soundToggleBtn" type="button" aria-label="เปิดปิดเสียง"
+    class="fixed top-4 right-4 z-50 w-11 h-11 rounded-full bg-white/90 backdrop-blur-md shadow-md border border-pink-100 flex items-center justify-center text-gray-600 hover:scale-105 active:scale-95 transition cursor-pointer">
+    <span id="soundIcon" class="text-lg">🔊</span>
+  </button>
+
+  <!-- พื้นหลังดาว (แสดงเฉพาะหน้า Scanning) -->
+  <div id="starsLayer" class="fixed inset-0 pointer-events-none opacity-0 transition-opacity duration-700 z-0"></div>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 1: หน้าสแกนลายนิ้วมือ (ผู้ใช้กดค้างที่นี่จุดเดียว!) -->
+  <!-- ========================================================= -->
+  <section id="screen1" class="screen active">
+    <div class="flex flex-col items-center text-center max-w-sm w-full gap-6">
+      <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-700 drop-shadow-sm">
+        วางนิ้วของคุณตรงนี้
+      </h1>
+
+      <!-- ตัวการ์ตูนแมวสีขาว (มองลง) -->
+      <div class="animate-float mt-1">
+        <svg width="110" height="110" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <ellipse cx="60" cy="108" rx="28" ry="6" fill="#d9d5dc" opacity="0.5"/>
+          <path d="M35 45L28 20L50 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M36 39L32 25L45 33" fill="#FFC2D1"/>
+          <path d="M85 45L92 20L70 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M84 39L88 25L75 33" fill="#FFC2D1"/>
+          <path d="M30 62C30 38 42 28 60 28C78 28 90 38 90 62C90 78 82 88 82 96C82 104 74 106 68 106C64 106 62 100 60 100C58 100 56 106 52 106C46 106 38 104 38 96C38 88 30 78 30 62Z" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <ellipse cx="42" cy="60" rx="6" ry="3.5" fill="#FFB3C6" opacity="0.7"/>
+          <ellipse cx="78" cy="60" rx="6" ry="3.5" fill="#FFB3C6" opacity="0.7"/>
+          <circle cx="46" cy="54" r="3.5" fill="#4A4448"/>
+          <circle cx="74" cy="54" r="3.5" fill="#4A4448"/>
+          <path d="M55 58Q57.5 62 60 58Q62.5 62 65 58" stroke="#4A4448" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+          <path d="M44 76C48 76 50 82 47 86C44 88 41 85 41 81" stroke="#8C7E85" stroke-width="3" stroke-linecap="round" fill="#FFFFFF"/>
+          <path d="M76 76C72 76 70 82 73 86C76 88 79 85 79 81" stroke="#8C7E85" stroke-width="3" stroke-linecap="round" fill="#FFFFFF"/>
+        </svg>
+      </div>
+
+      <!-- ลูกศรชี้ลง -->
+      <div class="animate-bounce-down text-slate-400">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 9l6 6 6-6"/>
+        </svg>
+      </div>
+
+      <!-- ปุ่มสแกนลายนิ้วมือ -->
+      <div id="startScanBtn" class="scan-ring-dashed interactive-target" role="button" tabindex="0" aria-label="แตะค้างเพื่อสแกน">
+        <!-- วงแหวน Progress ขณะแตะค้างบนหน้า 1 -->
+        <svg class="scan-ring-progress" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="56" stroke="rgba(255,92,138,0.12)" stroke-width="4" fill="none"/>
+          <circle id="startProgressCircle" cx="60" cy="60" r="56" stroke="#ff5c8a" stroke-width="4.5" fill="none"
+            stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"/>
+        </svg>
+        <svg width="88" height="88" viewBox="0 0 100 100" fill="none" stroke="#8d8b99" stroke-width="3.2" stroke-linecap="round">
+          <path d="M50 18C32 18 20 31 20 50"/>
+          <path d="M80 50C80 31 68 18 50 18"/>
+          <path d="M50 26C36 26 28 36 28 50C28 65 32 76 42 84"/>
+          <path d="M72 50C72 36 64 26 50 26"/>
+          <path d="M72 56C71 67 65 77 56 85"/>
+          <path d="M50 35C41 35 36 42 36 52C36 64 41 73 50 82"/>
+          <path d="M64 52C64 42 59 35 50 35"/>
+          <path d="M64 60C62 67 57 74 52 79"/>
+          <path d="M50 44C46 44 44 48 44 54C44 62 47 68 53 74"/>
+          <path d="M56 54C56 48 54 44 50 44"/>
+          <path d="M50 53V62"/>
+        </svg>
+      </div>
+
+      <p id="startScanHint" class="text-sm sm:text-base text-slate-500 font-medium mt-1">
+        แตะค้างจนสแกนเสร็จ
+      </p>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 2: หน้ากำลังสแกน (ทำงานอัตโนมัติ 100%)            -->
+  <!-- ========================================================= -->
+  <section id="screen2" class="screen">
+    <div class="flex flex-col items-center justify-center text-center max-w-sm w-full relative">
+      
+      <!-- วงแหวนสแกนเรืองแสง -->
+      <div class="relative flex items-center justify-center w-52 h-52 mb-6 pointer-events-none">
+        <div class="ripple-circle"></div>
+        <div class="ripple-circle"></div>
+        <div class="ripple-circle"></div>
+
+        <!-- SVG Progress Ring -->
+        <svg class="absolute w-44 h-44 -rotate-90 pointer-events-none" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="52" stroke="rgba(255,255,255,0.12)" stroke-width="6" fill="rgba(56, 189, 248, 0.12)"/>
+          <circle id="scanProgressCircle" cx="60" cy="60" r="52" stroke="url(#gradNeon)" stroke-width="6" fill="none"
+            stroke-linecap="round" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
+          <defs>
+            <linearGradient id="gradNeon" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#48f5d2"/>
+              <stop offset="100%" stop-color="#ff6b9d"/>
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <!-- ลายนิ้วมือเรืองแสง -->
+        <div class="w-32 h-32 rounded-full flex items-center justify-center glow-fingerprint">
+          <svg width="72" height="72" viewBox="0 0 100 100" fill="none" stroke="#68f5db" stroke-width="3.8" stroke-linecap="round">
+            <path d="M50 18C32 18 20 31 20 50"/>
+            <path d="M80 50C80 31 68 18 50 18"/>
+            <path d="M50 26C36 26 28 36 28 50C28 65 32 76 42 84"/>
+            <path d="M72 50C72 36 64 26 50 26"/>
+            <path d="M72 56C71 67 65 77 56 85"/>
+            <path d="M50 35C41 35 36 42 36 52C36 64 41 73 50 82"/>
+            <path d="M64 52C64 42 59 35 50 35"/>
+            <path d="M64 60C62 67 57 74 52 79"/>
+            <path d="M50 44C46 44 44 48 44 54C44 62 47 68 53 74"/>
+            <path d="M56 54C56 48 54 44 50 44"/>
+            <path d="M50 53V62"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- เปอร์เซ็นต์และข้อความ -->
+      <div id="scanPercent" class="text-4xl font-bold text-cyan-300 tracking-wide mb-2 drop-shadow-[0_0_12px_rgba(103,232,249,0.7)]">
+        0%
+      </div>
+      <p id="scanStatusText" class="text-lg font-medium text-white/95 drop-shadow-[0_0_8px_rgba(255,255,255,0.4)] min-h-[28px]">
+        หัวใจกำลังตื่น...
+      </p>
+
+      <!-- แมวทำท่าตะเบ๊ะ Yes sir!! -->
+      <div class="mt-10 flex flex-col items-center relative pointer-events-none">
+        <span class="text-sm font-bold text-cyan-200 mb-1 -translate-x-10 rotate-[-12deg] drop-shadow-[0_0_8px_rgba(103,232,249,0.8)]">
+          Yes sir!!
+        </span>
+        <div class="animate-float">
+          <svg width="100" height="100" viewBox="0 0 120 120" fill="none">
+            <path d="M35 45L28 20L50 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M36 39L32 25L45 33" fill="#FFC2D1"/>
+            <path d="M85 45L92 20L70 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M84 39L88 25L75 33" fill="#FFC2D1"/>
+            <path d="M30 62C30 38 42 28 60 28C78 28 90 38 90 62C90 78 82 88 82 96C82 104 74 106 68 106C64 106 62 100 60 100C58 100 56 106 52 106C46 106 38 104 38 96C38 88 30 78 30 62Z" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+            <circle cx="46" cy="52" r="3.8" fill="#4A4448"/>
+            <circle cx="74" cy="52" r="3.8" fill="#4A4448"/>
+            <path d="M56 58Q60 61 64 58" stroke="#4A4448" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+            <path d="M40 44C34 40 28 46 34 52L43 56" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
+
+      <p class="text-xs text-white/50 mt-4">กำลังประมวลผลให้อัตโนมัติ...</p>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 3: หน้าแจ้งเตือน & ใบสมัครเป็นแฟน (อัตโนมัติ)     -->
+  <!-- ========================================================= -->
+  <section id="screen3" class="screen">
+    <div class="flex flex-col items-center max-w-sm w-full gap-5 pointer-events-none">
+      
+      <!-- การ์ดแจ้งเตือนด้านบน -->
+      <div id="notifCard" class="w-full bg-white/95 rounded-2xl p-4 shadow-lg border border-pink-100 flex items-center gap-3.5 transition-all duration-500">
+        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-rose-400 to-pink-500 flex items-center justify-center text-white text-2xl shrink-0 shadow-sm">
+          💗
+        </div>
+        <div class="text-left">
+          <div class="font-bold text-slate-800 text-sm sm:text-base">ระบบสมัครแฟนอัตโนมัติ</div>
+          <div class="text-xs sm:text-sm text-slate-500">คุณถูกสมัครเป็นแฟนโดยไม่ได้ตั้งใจ</div>
+        </div>
+      </div>
+
+      <!-- หัวข้อเมื่ออนุมัติแล้ว -->
+      <div id="congratsHeader" class="hidden flex-col items-center text-center">
+        <h2 class="text-3xl font-bold text-slate-700">ยินดีด้วย! 💖</h2>
+        <p class="text-sm text-slate-500 mt-1">คุณผ่านการอนุมัติแล้ว</p>
+      </div>
+
+      <p id="subNoteScreen3" class="text-sm text-slate-500 font-medium">
+        ตั้งใจแค่สแกนเฉยๆ นะ
+      </p>
+
+      <!-- การ์ดใบสมัครเป็นแฟน -->
+      <div class="relative w-full max-w-[300px] bg-white rounded-3xl p-6 shadow-xl border border-rose-50 flex flex-col items-center text-center gap-4">
+        <h3 class="text-xl font-bold text-slate-700">ใบสมัครเป็นแฟน</h3>
+        
+        <div class="w-20 h-20 rounded-full bg-rose-50 flex items-center justify-center">
+          <svg width="56" height="56" viewBox="0 0 100 100" fill="none" stroke="#ff5c8a" stroke-width="4" stroke-linecap="round">
+            <path d="M50 18C32 18 20 31 20 50"/>
+            <path d="M80 50C80 31 68 18 50 18"/>
+            <path d="M50 26C36 26 28 36 28 50C28 65 32 76 42 84"/>
+            <path d="M72 50C72 36 64 26 50 26"/>
+            <path d="M72 56C71 67 65 77 56 85"/>
+            <path d="M50 35C41 35 36 42 36 52C36 64 41 73 50 82"/>
+            <path d="M64 52C64 42 59 35 50 35"/>
+            <path d="M50 44C46 44 44 48 44 54C44 62 47 68 53 74"/>
+          </svg>
+        </div>
+
+        <p class="text-sm font-bold text-pink-500">ผู้สมัคร: เจ้าของลายนิ้วมือนี้</p>
+        <p id="cardConditionText" class="text-xs text-slate-400 opacity-0 transition-opacity duration-500">
+          ยอมรับเงื่อนไขครบทุกข้อ ✓
+        </p>
+
+        <!-- ตราประทับอนุมัติ -->
+        <div id="stampApproved" class="stamp-badge">
+          อนุมัติ
+        </div>
+      </div>
+
+      <!-- รายการสถานะติ๊กถูก -->
+      <div class="flex flex-col items-start gap-2 w-full max-w-[260px] text-sm font-medium text-slate-600 mt-1">
+        <div id="checkItem1" class="flex items-center gap-2 opacity-0 translate-y-2 transition-all duration-500">
+          <span class="text-pink-500 font-bold">✓</span> บันทึกลายนิ้วมือเรียบร้อย
+        </div>
+        <div id="checkItem2" class="flex items-center gap-2 opacity-0 translate-y-2 transition-all duration-500">
+          <span class="text-pink-500 font-bold">✓</span> ติ๊กยอมรับเงื่อนไขแทนให้แล้ว
+        </div>
+        <div id="checkItem3" class="flex items-center gap-2 opacity-0 translate-y-2 transition-all duration-500">
+          <span class="text-pink-500 font-bold">✓</span> ความเข้ากัน 99.9% 💖
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 4: หน้าเก็บใบสมัครและปิดผนึก (อัตโนมัติ)          -->
+  <!-- ========================================================= -->
+  <section id="screen4" class="screen">
+    <div class="flex flex-col items-center text-center max-w-sm w-full gap-6 pointer-events-none">
+      
+      <h2 id="envelopeHeader" class="text-2xl sm:text-3xl font-bold text-slate-700 leading-snug">
+        กำลังเก็บใบสมัครของคุณ<br>ไว้อย่างดี...
+      </h2>
+
+      <!-- ซองจดหมาย/กล่องของขวัญ -->
+      <div class="envelope-container my-2">
+        <div id="envelopePaper" class="envelope-paper">
+          <span class="font-bold text-pink-500 text-sm">ใบสมัครเป็นแฟน</span>
+          <span class="text-[11px] text-slate-400 mt-1">อนุมัติแล้ว 💖</span>
+        </div>
+
+        <div class="envelope-pocket"></div>
+        <div id="envelopeFlap" class="envelope-flap"></div>
+
+        <div id="ribbonV" class="ribbon-vertical"></div>
+        <div id="ribbonH" class="ribbon-horizontal"></div>
+
+        <!-- ตราประทับอัตโนมัติ -->
+        <div id="sealBadgeAuto" class="seal-badge-auto">
+          <span>💌</span>
+        </div>
+      </div>
+
+      <p id="envelopeSubText" class="text-sm sm:text-base text-slate-500 font-medium min-h-[24px]">
+        กำลังปิดผนึกความทรงจำ...
+      </p>
+
+      <!-- แมวถือตะกร้าหัวใจด้านล่าง -->
+      <div class="animate-float mt-1">
+        <svg width="95" height="95" viewBox="0 0 120 120" fill="none">
+          <path d="M35 45L28 20L50 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M36 39L32 25L45 33" fill="#FFC2D1"/>
+          <path d="M85 45L92 20L70 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M84 39L88 25L75 33" fill="#FFC2D1"/>
+          <path d="M30 62C30 38 42 28 60 28C78 28 90 38 90 62C90 78 82 88 82 96C82 104 74 106 68 106C64 106 62 100 60 100C58 100 56 106 52 106C46 106 38 104 38 96C38 88 30 78 30 62Z" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <ellipse cx="42" cy="58" rx="5.5" ry="3" fill="#FFB3C6" opacity="0.8"/>
+          <ellipse cx="78" cy="58" rx="5.5" ry="3" fill="#FFB3C6" opacity="0.8"/>
+          <circle cx="46" cy="52" r="3.5" fill="#4A4448"/>
+          <circle cx="74" cy="52" r="3.5" fill="#4A4448"/>
+          <path d="M56 58Q60 64 64 58" fill="#FF8FA3"/>
+          <path d="M22 78H52L47 98H27L22 78Z" fill="#E6B87D" stroke="#8C7E85" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="31" cy="76" r="4.5" fill="#FF5C8A"/>
+          <circle cx="37" cy="73" r="5" fill="#FF477E"/>
+          <circle cx="43" cy="76" r="4.5" fill="#FF758F"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 5: หน้าคำถามขอเป็นแฟน (หยุดรอผู้ใช้กดตอบ!)         -->
+  <!-- ========================================================= -->
+  <section id="screen5" class="screen">
+    <div class="flex flex-col items-center text-center max-w-sm w-full gap-6">
+      
+      <!-- ตัวการ์ตูนแมวเขินๆ -->
+      <div class="animate-float">
+        <svg width="115" height="115" viewBox="0 0 120 120" fill="none">
+          <ellipse cx="60" cy="108" rx="28" ry="6" fill="#d9d5dc" opacity="0.5"/>
+          <path d="M35 45L28 20L50 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M36 39L32 25L45 33" fill="#FFC2D1"/>
+          <path d="M85 45L92 20L70 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M84 39L88 25L75 33" fill="#FFC2D1"/>
+          <path d="M30 62C30 38 42 28 60 28C78 28 90 38 90 62C90 78 82 88 82 96C82 104 74 106 68 106C64 106 62 100 60 100C58 100 56 106 52 106C46 106 38 104 38 96C38 88 30 78 30 62Z" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <ellipse cx="41" cy="58" rx="7" ry="4" fill="#FF8FA3" opacity="0.75"/>
+          <ellipse cx="79" cy="58" rx="7" ry="4" fill="#FF8FA3" opacity="0.75"/>
+          <circle cx="46" cy="52" r="3.5" fill="#4A4448"/>
+          <circle cx="74" cy="52" r="3.5" fill="#4A4448"/>
+          <path d="M56 58Q58 62 60 58Q62 62 64 58" stroke="#4A4448" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+          <path d="M48 76C52 70 60 72 60 78C60 72 68 70 72 76" stroke="#8C7E85" stroke-width="3" stroke-linecap="round" fill="#FFFFFF"/>
+        </svg>
+      </div>
+
+      <h2 class="text-3xl sm:text-4xl font-bold text-slate-700 tracking-tight">
+        เป็นแฟนกันนะ?
+      </h2>
+
+      <p class="text-sm sm:text-base text-slate-500 leading-relaxed">
+        ลายนิ้วมือยืนยันแล้ว<br>เหลือแค่คำตอบจากใจ 💗
+      </p>
+
+      <!-- พื้นที่ปุ่มคำตอบ: ปุ่ม "เป็น 🤍" คู่กับปุ่ม "ไม่เป็น" -->
+      <div class="relative flex flex-wrap items-center justify-center gap-4 mt-2 min-h-[120px] w-full">
+        <button id="btn-yes" type="button"
+          class="btn-yes-glow px-10 py-3.5 rounded-full bg-gradient-to-br from-rose-400 to-pink-500 text-white text-xl font-bold shadow-[0_10px_28px_rgba(255,92,138,0.45)] cursor-pointer transition-all duration-300 ease-out">
+          เป็น 🤍
+        </button>
+
+        <button id="btn-no" type="button"
+          class="px-5 py-2.5 rounded-full bg-white/85 hover:bg-white text-slate-500 text-sm sm:text-base font-medium border border-slate-200 shadow-sm cursor-pointer transition-all duration-300 ease-out">
+          ไม่เป็น
+        </button>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- หน้าที่ 6: หน้าเก็บลงกล่องสุดหรู & สำเร็จ (Success Screen)  -->
+  <!-- ========================================================= -->
+  <section id="screen6" class="screen">
+    <div class="flex flex-col items-center text-center max-w-sm w-full gap-4 z-20">
+
+      <!-- แมวถือตะกร้าหัวใจแบบดีใจสุดๆ -->
+      <div class="animate-float">
+        <svg width="112" height="112" viewBox="0 0 120 120" fill="none">
+          <path d="M35 45L28 20L50 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M36 39L32 25L45 33" fill="#FFC2D1"/>
+          <path d="M85 45L92 20L70 32" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M84 39L88 25L75 33" fill="#FFC2D1"/>
+          <path d="M30 62C30 38 42 28 60 28C78 28 90 38 90 62C90 78 82 88 82 96C82 104 74 106 68 106C64 106 62 100 60 100C58 100 56 106 52 106C46 106 38 104 38 96C38 88 30 78 30 62Z" fill="#FFFFFF" stroke="#8C7E85" stroke-width="3.5" stroke-linejoin="round"/>
+          <ellipse cx="42" cy="58" rx="6.5" ry="3.5" fill="#FF99B4" opacity="0.8"/>
+          <ellipse cx="78" cy="58" rx="6.5" ry="3.5" fill="#FF99B4" opacity="0.8"/>
+          <circle cx="46" cy="52" r="3.5" fill="#4A4448"/>
+          <circle cx="74" cy="52" r="3.5" fill="#4A4448"/>
+          <path d="M54 57Q60 66 66 57Z" fill="#FF6B8B"/>
+          <path d="M18 76H56L50 102H24L18 76Z" fill="#E6B87D" stroke="#8C7E85" stroke-width="2.5" stroke-linejoin="round"/>
+          <circle cx="28" cy="74" r="5.5" fill="#FF5C8A"/>
+          <circle cx="37" cy="70" r="6" fill="#FF477E"/>
+          <circle cx="46" cy="74" r="5.5" fill="#FF758F"/>
+          <path d="M90 54C90 50 96 48 98 52C100 48 106 50 106 54C106 60 98 65 98 65C98 65 90 60 90 54Z" fill="#FF477E"/>
+        </svg>
+      </div>
+
+      <!-- ฉากแอนิเมชันเก็บใบสมัครลงกล่องของขวัญสุดหรู -->
+      <div class="luxury-box-scene">
+        <span class="box-sparkle" style="top: 8px; left: 10px; animation-delay: 0s;">✨</span>
+        <span class="box-sparkle" style="top: -2px; right: 16px; animation-delay: 0.45s;">💖</span>
+        <span class="box-sparkle" style="top: 46px; right: -4px; animation-delay: 0.9s;">✨</span>
+        <span class="box-sparkle" style="top: 52px; left: -2px; animation-delay: 1.3s;">🌟</span>
+
+        <div class="luxury-box-back"></div>
+
+        <div id="luxuryCard" class="luxury-card">
+          <div class="text-xs font-bold text-rose-500">ใบสมัครเป็นแฟน</div>
+          <div class="text-[11px] text-slate-600 mt-1 font-medium">เป็นแฟนกันแล้วนะ ❤️</div>
+        </div>
+
+        <div class="luxury-box-front">
+          <div id="luxuryRibbonV" class="luxury-ribbon-v"></div>
+          <div id="luxuryRibbonH" class="luxury-ribbon-h"></div>
+        </div>
+
+        <div id="luxuryBoxLid" class="luxury-box-lid">
+          <div class="luxury-lid-ribbon"></div>
+        </div>
+
+        <div id="luxuryBow" class="luxury-bow">
+          <svg width="84" height="44" viewBox="0 0 84 44" fill="none">
+            <path d="M42 26C30 6 8 8 10 22C12 34 32 32 42 26Z" fill="url(#bowGrad)" stroke="#f7c6a3" stroke-width="1.5"/>
+            <path d="M42 26C54 6 76 8 74 22C72 34 52 32 42 26Z" fill="url(#bowGrad)" stroke="#f7c6a3" stroke-width="1.5"/>
+            <circle cx="42" cy="25" r="8" fill="#ff5c8a" stroke="#ffe5d0" stroke-width="2"/>
+            <defs>
+              <linearGradient id="bowGrad" x1="0" y1="0" x2="84" y2="44" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#ff6b98"/>
+                <stop offset="0.5" stop-color="#ffc2d1"/>
+                <stop offset="1" stop-color="#e5a982"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+      </div>
+
+      <h2 id="finalTitle" class="text-3xl sm:text-4xl font-bold text-slate-700 mt-1 transition-all duration-700">
+        เป็นแฟนกันแล้วนะ 💗
+      </h2>
+
+      <p class="text-base sm:text-lg text-slate-500 font-medium">
+        ขอบคุณที่เลือกกันนะ
+      </p>
+
+      <button id="restartBtn" type="button"
+        class="mt-3 px-7 py-2.5 rounded-full bg-white text-pink-500 font-bold border-2 border-pink-200 shadow-sm hover:bg-pink-50 hover:scale-105 active:scale-95 transition cursor-pointer">
+        เล่นใหม่อีกครั้ง ↻
+      </button>
+
+    </div>
+  </section>
+
+  <!-- ========================================================= -->
+  <!-- JavaScript: Auto-Flow & Bug Fixes + Web Audio API          -->
+  <!-- ========================================================= -->
+  <script>
+    // ---------- ตัวจัดการ Timer ส่วนกลาง (ป้องกัน Timer ซ้อนกัน) ----------
+    let activeTimeouts = [];
+    let activeIntervals = [];
+
+    function scheduleTimeout(fn, delay) {
+      const id = setTimeout(() => {
+        activeTimeouts = activeTimeouts.filter(t => t !== id);
+        fn();
+      }, delay);
+      activeTimeouts.push(id);
+      return id;
+    }
+
+    function clearAllTimers() {
+      activeTimeouts.forEach(id => clearTimeout(id));
+      activeTimeouts = [];
+      activeIntervals.forEach(id => clearInterval(id));
+      activeIntervals = [];
+    }
+
+    // ---------- ระบบเสียงเอฟเฟกต์ (Web Audio API) ----------
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function initAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+      } catch (e) {}
+    }
+
+    function playTone(freq = 520, duration = 0.12, type = 'sine', vol = 0.08) {
+      if (!soundEnabled) return;
+      try {
+        initAudio();
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function playChime() {
+      playTone(587, 0.15, 'sine', 0.07);
+      scheduleTimeout(() => playTone(880, 0.25, 'sine', 0.07), 110);
+    }
+
+    function playSuccessMelody() {
+      const notes = [523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((n, i) => {
+        scheduleTimeout(() => playTone(n, 0.35, 'triangle', 0.08), i * 120);
+      });
+    }
+
+    const soundToggleBtn = document.getElementById('soundToggleBtn');
+    const soundIcon = document.getElementById('soundIcon');
+    soundToggleBtn.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      soundIcon.textContent = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) playTone(660, 0.1);
+    });
+
+    // ---------- ฟังก์ชันเปลี่ยนหน้า ----------
+    function showScreen(num) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const target = document.getElementById(`screen${num}`);
+      if (target) target.classList.add('active');
+
+      if (num === 2) {
+        document.body.classList.add('scanning-theme');
+        document.getElementById('starsLayer').style.opacity = '1';
+      } else {
+        document.body.classList.remove('scanning-theme');
+        document.getElementById('starsLayer').style.opacity = '0';
+      }
+    }
+
+    // สร้างดาวพื้นหลังหน้า Scanning
+    const starsLayer = document.getElementById('starsLayer');
+    for (let i = 0; i < 36; i++) {
+      const star = document.createElement('div');
+      star.className = 'star-dot';
+      const size = Math.random() * 3 + 1.5;
+      star.style.width = `${size}px`;
+      star.style.height = `${size}px`;
+      star.style.top = `${Math.random() * 100}%`;
+      star.style.left = `${Math.random() * 100}%`;
+      star.style.animationDelay = `${Math.random() * 4}s`;
+      starsLayer.appendChild(star);
+    }
+
+    // ---------- ฟังก์ชันสร้างหัวใจฟุ้ง ----------
+    function spawnHearts(x, y, count = 12) {
+      const emojis = ['💖', '💗', '💕', '❤️', '✨'];
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement('span');
+        el.className = 'particle-heart';
+        el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.fontSize = `${Math.random() * 14 + 14}px`;
+        const dx = (Math.random() - 0.5) * 180;
+        const dy = -(Math.random() * 140 + 40);
+        const rot = (Math.random() - 0.5) * 90;
+        el.style.setProperty('--dx', `${dx}px`);
+        el.style.setProperty('--dy', `${dy}px`);
+        el.style.setProperty('--rot', `${rot}deg`);
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 1250);
+      }
+    }
+
+    // =========================================================
+    // ขั้นตอนที่ 1: สแกนนิ้วรอบแรก (กดค้างจนครบ 100% บนหน้า 1)
+    // =========================================================
+    const startScanBtn = document.getElementById('startScanBtn');
+    const startProgressCircle = document.getElementById('startProgressCircle');
+    const startCircumference = 2 * Math.PI * 56;
+    const startScanHint = document.getElementById('startScanHint');
+
+    let firstScanProgress = 0;
+    let firstScanInterval = null;
+    let isHoldingFirstScan = false;
+    let autoFlowStarted = false;
+
+    function updateFirstScanUI() {
+      const offset = startCircumference - (firstScanProgress / 100) * startCircumference;
+      startProgressCircle.style.strokeDashoffset = offset;
+      if (firstScanProgress > 0 && firstScanProgress < 100) {
+        startScanHint.textContent = `กำลังสแกน... ${Math.floor(firstScanProgress)}%`;
+      } else if (firstScanProgress >= 100) {
+        startScanHint.textContent = 'สแกนสำเร็จ! กำลังพาไปต่อ... 💖';
+      } else {
+        startScanHint.textContent = 'แตะค้างจนสแกนเสร็จ';
+      }
+    }
+
+    function beginFirstScan(e) {
+      if (e && e.cancelable) e.preventDefault();
+      if (autoFlowStarted) return;
+      initAudio();
+
+      isHoldingFirstScan = true;
+      startScanBtn.classList.add('pressing');
+      clearInterval(firstScanInterval);
+
+      firstScanInterval = setInterval(() => {
+        if (!isHoldingFirstScan || autoFlowStarted) return;
+        firstScanProgress += 3.2;
+        if (Math.floor(firstScanProgress) % 15 === 0) {
+          playTone(360 + firstScanProgress * 4, 0.06, 'sine', 0.04);
+        }
+        if (firstScanProgress >= 100) {
+          firstScanProgress = 100;
+          autoFlowStarted = true;
+          isHoldingFirstScan = false;
+          startScanBtn.classList.remove('pressing');
+          clearInterval(firstScanInterval);
+          updateFirstScanUI();
+
+          const rect = startScanBtn.getBoundingClientRect();
+          spawnHearts(rect.left + rect.width / 2, rect.top + rect.height / 2, 12);
+          playChime();
+
+          // เริ่มเล่นอัตโนมัติตั้งแต่หน้า 2 → หน้า 3 → หน้า 4 → หยุดที่หน้า 5
+          scheduleTimeout(() => startAutoScreen2(), 420);
+        } else {
+          updateFirstScanUI();
+        }
+      }, 28);
+    }
+
+    function endFirstScan() {
+      if (!isHoldingFirstScan || autoFlowStarted) return;
+      isHoldingFirstScan = false;
+      startScanBtn.classList.remove('pressing');
+      clearInterval(firstScanInterval);
+
+      firstScanInterval = setInterval(() => {
+        if (firstScanProgress <= 0) {
+          firstScanProgress = 0;
+          updateFirstScanUI();
+          clearInterval(firstScanInterval);
+        } else {
+          firstScanProgress -= 2.4;
+          updateFirstScanUI();
+        }
+      }, 28);
+    }
+
+    startScanBtn.addEventListener('pointerdown', beginFirstScan);
+    startScanBtn.addEventListener('pointerleave', endFirstScan);
+    window.addEventListener('pointerup', endFirstScan);
+    window.addEventListener('pointercancel', endFirstScan);
+
+    // =========================================================
+    // ขั้นตอนที่ 2 (อัตโนมัติ): Galaxy Scan 0% -> 100%
+    // =========================================================
+    const progressCircle = document.getElementById('scanProgressCircle');
+    const circumference = 2 * Math.PI * 52;
+    const scanPercentText = document.getElementById('scanPercent');
+    const scanStatusText = document.getElementById('scanStatusText');
+
+    function startAutoScreen2() {
+      showScreen(2);
+      let scanVal = 0;
+      progressCircle.style.strokeDashoffset = circumference;
+      scanPercentText.textContent = '0%';
+      scanStatusText.textContent = 'หัวใจกำลังตื่น...';
+
+      const id = setInterval(() => {
+        scanVal += 1.6;
+        if (Math.floor(scanVal) % 16 === 0) {
+          playTone(380 + scanVal * 4.2, 0.05, 'sine', 0.035);
+        }
+
+        if (scanVal < 40) {
+          scanStatusText.textContent = 'หัวใจกำลังตื่น...';
+        } else if (scanVal < 85) {
+          scanStatusText.textContent = 'กำลังเปิดใช้งานระบบ...';
+        } else {
+          scanStatusText.textContent = 'สแกนสำเร็จ! 💖';
+        }
+
+        if (scanVal >= 100) {
+          scanVal = 100;
+          progressCircle.style.strokeDashoffset = 0;
+          scanPercentText.textContent = '100%';
+          scanStatusText.textContent = 'สแกนสำเร็จ! 💖';
+          clearInterval(id);
+          activeIntervals = activeIntervals.filter(item => item !== id);
+          playChime();
+          scheduleTimeout(() => startAutoScreen3(), 850);
+        } else {
+          progressCircle.style.strokeDashoffset = circumference - (scanVal / 100) * circumference;
+          scanPercentText.textContent = `${Math.floor(scanVal)}%`;
+        }
+      }, 28);
+      activeIntervals.push(id);
+    }
+
+    // =========================================================
+    // ขั้นตอนที่ 3 (อัตโนมัติ): แจ้งเตือน & ใบสมัครเป็นแฟน
+    // =========================================================
+    function startAutoScreen3() {
+      showScreen(3);
+
+      const notifCard = document.getElementById('notifCard');
+      const congratsHeader = document.getElementById('congratsHeader');
+      const subNoteScreen3 = document.getElementById('subNoteScreen3');
+      const check1 = document.getElementById('checkItem1');
+      const check2 = document.getElementById('checkItem2');
+      const check3 = document.getElementById('checkItem3');
+      const stampApproved = document.getElementById('stampApproved');
+      const cardConditionText = document.getElementById('cardConditionText');
+
+      notifCard.classList.remove('hidden');
+      congratsHeader.classList.add('hidden');
+      congratsHeader.classList.remove('flex');
+      subNoteScreen3.classList.remove('hidden');
+      [check1, check2, check3].forEach(c => {
+        c.classList.add('opacity-0', 'translate-y-2');
+      });
+      stampApproved.classList.remove('show');
+      cardConditionText.classList.add('opacity-0');
+
+      scheduleTimeout(() => {
+        check1.classList.remove('opacity-0', 'translate-y-2');
+        playTone(620, 0.08, 'sine', 0.05);
+      }, 750);
+
+      scheduleTimeout(() => {
+        check2.classList.remove('opacity-0', 'translate-y-2');
+        playTone(680, 0.08, 'sine', 0.05);
+      }, 1450);
+
+      scheduleTimeout(() => {
+        check3.classList.remove('opacity-0', 'translate-y-2');
+        playTone(760, 0.1, 'sine', 0.06);
+      }, 2150);
+
+      scheduleTimeout(() => {
+        stampApproved.classList.add('show');
+        cardConditionText.classList.remove('opacity-0');
+        notifCard.classList.add('hidden');
+        subNoteScreen3.classList.add('hidden');
+        congratsHeader.classList.remove('hidden');
+        congratsHeader.classList.add('flex');
+        playChime();
+      }, 2850);
+
+      // พักให้อ่านสักครู่ แล้วไปหน้า 4 อัตโนมัติ
+      scheduleTimeout(() => startAutoScreen4(), 4800);
+    }
+
+    // =========================================================
+    // ขั้นตอนที่ 4 (อัตโนมัติ): เก็บลงกล่อง/ซองจดหมาย & ปิดผนึก
+    // =========================================================
+    function startAutoScreen4() {
+      showScreen(4);
+
+      const envelopePaper = document.getElementById('envelopePaper');
+      const envelopeFlap = document.getElementById('envelopeFlap');
+      const ribbonV = document.getElementById('ribbonV');
+      const ribbonH = document.getElementById('ribbonH');
+      const sealBadgeAuto = document.getElementById('sealBadgeAuto');
+      const envelopeHeader = document.getElementById('envelopeHeader');
+      const envelopeSubText = document.getElementById('envelopeSubText');
+
+      envelopePaper.classList.remove('inside');
+      envelopeFlap.classList.remove('closed');
+      ribbonV.classList.remove('sealed');
+      ribbonH.classList.remove('sealed');
+      sealBadgeAuto.classList.remove('stamped');
+      envelopeHeader.innerHTML = 'กำลังเก็บใบสมัครของคุณ<br>ไว้อย่างดี...';
+      envelopeSubText.textContent = 'กำลังปิดผนึกความทรงจำ...';
+
+      // การ์ดเลื่อนเข้าไปในกล่อง
+      scheduleTimeout(() => {
+        envelopePaper.classList.add('inside');
+        playTone(540, 0.16, 'sine', 0.05);
+      }, 400);
+
+      // ปิดฝาซอง
+      scheduleTimeout(() => {
+        envelopeFlap.classList.add('closed');
+        playTone(460, 0.12, 'triangle', 0.05);
+      }, 1350);
+
+      // ผูกริบบิ้นสีแดง + ปั๊มตรา + หัวใจแตกกระจาย
+      scheduleTimeout(() => {
+        ribbonV.classList.add('sealed');
+        ribbonH.classList.add('sealed');
+        sealBadgeAuto.classList.add('stamped');
+
+        const rect = sealBadgeAuto.getBoundingClientRect();
+        spawnHearts(rect.left + rect.width / 2, rect.top + rect.height / 2, 18);
+        playChime();
+
+        envelopeHeader.innerHTML = 'อนุมัติแล้ว! 💗<br>เก็บไว้อย่างดีแล้ว';
+        envelopeSubText.textContent = 'ลายนิ้วมือนี้เปลี่ยนใจไม่ได้แล้วนะ 😉';
+      }, 1950);
+
+      // พักให้อ่านสักครู่ แล้วไปหน้า 5 (หยุดรอคำตอบจากผู้ใช้)
+      scheduleTimeout(() => {
+        showScreen(5);
+      }, 4100);
+    }
+
+    // =========================================================
+    // ขั้นตอนที่ 5: คำถาม "เป็นแฟนกันนะ?" (หยุดรอผู้ใช้กด!)
+    // =========================================================
+    const yesBtn = document.getElementById('btn-yes');
+    const noBtn = document.getElementById('btn-no');
+    const noPhrases = [
+      'คิดดีๆ อีกทีนะ 🥺',
+      'กดผิดปุ่มแล้วนะ',
+      'แน่ใจเหรอออ',
+      'ลองกดอีกฝั่งดูสิ',
+      'ไม่อนุญาตให้ปฏิเสธ 😆',
+      'เป็นเถอะน้าาา 💗'
+    ];
+    let noClickCount = 0;
+
+    function resetQuestionButtons() {
+      noClickCount = 0;
+      yesBtn.style.animation = '';
+      yesBtn.style.transform = 'scale(1)';
+      yesBtn.style.margin = '';
+      yesBtn.classList.add('btn-yes-glow');
+      noBtn.textContent = 'ไม่เป็น';
+      noBtn.style.opacity = '1';
+      noBtn.style.transform = 'scale(1)';
+      noBtn.style.pointerEvents = 'auto';
+      noBtn.style.display = 'inline-flex';
+      noBtn.disabled = false;
+    }
+
+    noBtn.addEventListener('click', () => {
+      playTone(420, 0.08, 'triangle', 0.05);
+      noClickCount++;
+
+      if (noClickCount <= noPhrases.length) {
+        noBtn.textContent = noPhrases[noClickCount - 1];
+      }
+
+      const scale = 1 + noClickCount * 0.22;
+      yesBtn.style.animation = 'none';
+      yesBtn.style.transform = `scale(${scale})`;
+      yesBtn.style.margin = `${noClickCount * 4}px ${noClickCount * 6}px`;
+
+      if (noClickCount >= noPhrases.length) {
+        noBtn.disabled = true;
+        noBtn.style.opacity = '0';
+        noBtn.style.transform = 'scale(0.5)';
+        noBtn.style.pointerEvents = 'none';
+        scheduleTimeout(() => {
+          if (noClickCount >= noPhrases.length) {
+            noBtn.style.display = 'none';
+          }
+        }, 320);
+      }
+    });
+
+    // =========================================================
+    // ขั้นตอนที่ 6: เก็บลงกล่องของขวัญสุดหรู & Confetti
+    // =========================================================
+    function resetLuxuryBox() {
+      document.getElementById('luxuryCard').classList.remove('show', 'inside');
+      document.getElementById('luxuryBoxLid').classList.remove('closed');
+      document.getElementById('luxuryRibbonV').classList.remove('show');
+      document.getElementById('luxuryRibbonH').classList.remove('show');
+      document.getElementById('luxuryBow').classList.remove('show');
+      document.querySelectorAll('.box-sparkle').forEach(el => el.classList.remove('active'));
+    }
+
+    function playLuxuryBoxSequence() {
+      resetLuxuryBox();
+      const card = document.getElementById('luxuryCard');
+      const lid = document.getElementById('luxuryBoxLid');
+      const ribbonV = document.getElementById('luxuryRibbonV');
+      const ribbonH = document.getElementById('luxuryRibbonH');
+      const bow = document.getElementById('luxuryBow');
+      const sparkles = document.querySelectorAll('.box-sparkle');
+      const title = document.getElementById('finalTitle');
+
+      scheduleTimeout(() => {
+        card.classList.add('show');
+        playTone(620, 0.12, 'sine', 0.06);
+      }, 250);
+
+      scheduleTimeout(() => {
+        card.classList.add('inside');
+        playTone(540, 0.18, 'sine', 0.06);
+      }, 1050);
+
+      scheduleTimeout(() => {
+        lid.classList.add('closed');
+        playTone(440, 0.12, 'triangle', 0.06);
+      }, 1900);
+
+      scheduleTimeout(() => {
+        ribbonV.classList.add('show');
+        ribbonH.classList.add('show');
+        playTone(720, 0.14, 'sine', 0.05);
+      }, 2400);
+
+      scheduleTimeout(() => {
+        bow.classList.add('show');
+        sparkles.forEach(el => el.classList.add('active'));
+        const rect = title.getBoundingClientRect();
+        spawnHearts(rect.left + rect.width / 2, rect.top - 90, 22);
+        playChime();
+      }, 2850);
+    }
+
+    let confettiInterval = null;
+    function startConfetti() {
+      clearInterval(confettiInterval);
+      const symbols = ['💖', '💗', '💕', '🌸', '✨', '❤️'];
+      for (let i = 0; i < 35; i++) {
+        createConfettiPiece(symbols);
+      }
+      confettiInterval = setInterval(() => {
+        createConfettiPiece(symbols);
+      }, 240);
+      activeIntervals.push(confettiInterval);
+    }
+
+    function createConfettiPiece(symbols) {
+      const piece = document.createElement('div');
+      piece.className = 'confetti-piece';
+      piece.textContent = symbols[Math.floor(Math.random() * symbols.length)];
+      piece.style.left = `${Math.random() * 100}vw`;
+      piece.style.fontSize = `${Math.random() * 16 + 14}px`;
+      piece.style.animationDuration = `${Math.random() * 2.5 + 2.5}s`;
+      document.body.appendChild(piece);
+      setTimeout(() => piece.remove(), 5000);
+    }
+
+    yesBtn.addEventListener('click', () => {
+      const rect = yesBtn.getBoundingClientRect();
+      spawnHearts(rect.left + rect.width / 2, rect.top + rect.height / 2, 18);
+      playSuccessMelody();
+      showScreen(6);
+      startConfetti();
+      playLuxuryBoxSequence();
+    });
+
+    // ---------- ปุ่มเล่นใหม่อีกครั้ง ----------
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      clearAllTimers();
+      clearInterval(firstScanInterval);
+      clearInterval(confettiInterval);
+      document.querySelectorAll('.confetti-piece').forEach(el => el.remove());
+
+      firstScanProgress = 0;
+      isHoldingFirstScan = false;
+      autoFlowStarted = false;
+      updateFirstScanUI();
+
+      resetLuxuryBox();
+      resetQuestionButtons();
+      showScreen(1);
+    });
+  </script>
+</body>
+</html>
